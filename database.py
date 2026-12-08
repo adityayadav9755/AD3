@@ -6,22 +6,45 @@ class ChatDatabase:
     def __init__(self):
         self.conn = sq.connect("chat_history.db")
         self.cur = self.conn.cursor()
+        self.conn.execute("PRAGMA foreign_keys = ON")
 
     def close(self):
         self.conn.close()
 
-    def create_table(self):
+    def create_tables(self):
+        self.cur.execute('''create table if not exists conversations(
+                                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                    title TEXT NOT NULL,
+                                    timestamp TEXT)''')
+        
         self.cur.execute('''create table if not exists messages(
                             id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            conversation_id INTEGER NOT NULL,
                             role TEXT NOT NULL,
                             content TEXT NOT NULL,
-                            timestamp TEXT)''')
+                            timestamp TEXT,
+                            FOREIGN KEY (conversation_id) 
+                            REFERENCES conversations(id)
+                            ON DELETE CASCADE)''')
+        
         self.conn.commit()
 
-    def insert_message(self, role, content):
-        self.cur.execute("insert into messages (role, content, timestamp) values (?, ?, ?)", (role, content, datetime.now(timezone.utc).isoformat()))
+    def create_conversation(self, title):
+        self.cur.execute("insert into conversations (title, timestamp) values (?, ?)", (title, datetime.now(timezone.utc).isoformat()))
+        self.conn.commit()
+        return self.cur.lastrowid
+
+    def insert_message(self, cid, role, content):
+        self.cur.execute("insert into messages (conversation_id, role, content, timestamp) values (?, ?, ?, ?)", (cid, role, content, datetime.now(timezone.utc).isoformat()))
         self.conn.commit()
 
-    def get_history(self):
-        self.cur.execute("select role, content from messages order by id")
+    def get_history(self, cid):
+        self.cur.execute('''select role, content 
+                            from messages 
+                            where conversation_id = ?
+                            order by id''', (cid,))
+        return self.cur.fetchall()
+
+    def get_conversations(self):
+        self.cur.execute("select id, title from conversations")
         return self.cur.fetchall()
