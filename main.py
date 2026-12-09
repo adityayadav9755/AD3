@@ -1,60 +1,41 @@
 from database import ChatDatabase
+from chatbot import ChatBot
 import requests
 
-API_URL = "http://localhost:11434/api/chat"
-MODEL = "qwen2.5:1.5b"
+if __name__ == "__main__":
 
-db = ChatDatabase()
-db.create_tables()
-messages = []
+    db = ChatDatabase()
+    db.create_tables()
 
-print(db.get_conversations())
-cid = int(input("Enter conversation id to choose or 0 for new conversation: "))
-if cid == 0:
-    title = input("Enter title of the conversation: ")
-    cid = db.create_conversation(title=title)
-else:
-    history = db.get_history(cid)
-    for message in history:
-        messages.append({
-            "role": message[0],
-            "content": message[1]
-        })
-        if message[0] == "user":
-            print(">> " + message[1])
+    print(db.get_conversations())
+    conversation_id = int(input("Enter conversation id to choose or 0 for new conversation: "))
+    if conversation_id == 0:
+        title = input("Enter title of the conversation: ")
+        conversation_id = db.create_conversation(title=title)
+
+    bot = ChatBot(db=db, convo_id=conversation_id)
+
+    for message in bot.messages:
+        if message["role"] == "user":
+            print(">> " + message["content"])
         else:
-            print("-> " + message[1]) 
-
-while True:
-    input_str = input(">> ")
-
-    if input_str == "exit":
-        break
-
-    messages.append({
-        "role": "user",
-        "content": input_str
-    })
-    db.insert_message(cid=cid, role="user", content=input_str)
-
-    request = {
-                "model" : MODEL,
-                "messages" : messages,
-                "stream" : False
-            }
+            print("-> " + message["content"])
 
     try:
-        response = requests.post(API_URL, json = request, timeout=120)
-        response.raise_for_status()
-    except requests.exceptions.RequestException:
-        print("An error occurred. We're apologize for the inconvinience.")
-        break
-    answer = response.json()["message"]["content"]
-    print("-> " + answer)
-    messages.append({
-        "role" : "assistant",
-        "content" : answer
-    })
-    db.insert_message(cid=cid, role="assistant", content=answer)
+        while True:
+            input_str = input(">> ")
 
-db.close()
+            if input_str == "exit":
+                break
+
+            try:
+                print("-> " + bot.send_message(input_str))
+            except requests.exceptions.RequestException as e:
+                print(f"Connection error: {e}")
+                break
+            except (KeyError, TypeError) as e:
+                print(f"Unexpected API response: {e}")
+                break
+
+    finally:
+        db.close()

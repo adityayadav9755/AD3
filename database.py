@@ -15,6 +15,7 @@ class ChatDatabase:
         self.cur.execute('''create table if not exists conversations(
                                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                                     title TEXT NOT NULL,
+                                    system_prompt TEXT,
                                     timestamp TEXT)''')
         
         self.cur.execute('''create table if not exists messages(
@@ -48,3 +49,17 @@ class ChatDatabase:
     def get_conversations(self):
         self.cur.execute("select id, title from conversations")
         return self.cur.fetchall()
+
+    def get_system_propmpt(self, cid):
+        self.cur.execute("select system_prompt from conversations where id = ?", (cid,))
+        if self.cur.fetchone() is not None:
+            return self.cur.fetchone()[0]
+        else:
+            return None
+
+    def update_system_prompt(self, cid, prompt):
+        if prompt is not None:
+            self.cur.execute("update conversations set system_prompt = ? where id = ?", (prompt, cid))
+        else:
+            self.cur.execute("update conversations set system_prompt = NULL where id = ?", (cid,))
+        self.conn.commit()
